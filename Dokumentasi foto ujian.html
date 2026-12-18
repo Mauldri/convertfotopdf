@@ -31,6 +31,7 @@ fieldset{border:0;margin:14px 0 0;padding:0}legend{padding:0;font-weight:600;fon
 .seg button{border:0;border-radius:0;background:#fff;color:var(--k);display:flex;align-items:center;justify-content:center;gap:8px;padding:0 4px}.seg button+button{border-left:2px solid var(--k)}
 .seg button[aria-pressed=true]{background:var(--k);color:#fff}.seg button:focus-visible{outline-offset:-5px}.seg svg{width:18px;height:18px;flex:none;stroke:currentColor;stroke-width:2;fill:none}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.chk{display:flex;align-items:center;gap:12px;margin-top:14px;min-height:44px;padding:0 12px;border:2px solid var(--k);border-radius:8px;background:#fff;font-size:16px;cursor:pointer}.chk input{width:22px;height:22px;margin:0;accent-color:var(--k);flex:none;min-height:0}
 #stat{margin:18px 0 0;padding:0;list-style:none;border-top:2px solid var(--k)}
 #stat li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #15130e55;padding:6px 0;font-weight:600;overflow-wrap:anywhere}
 .note{background:#fff;padding:10px 12px;border-radius:8px;overflow-wrap:anywhere}
@@ -55,6 +56,7 @@ fieldset{border:0;margin:14px 0 0;padding:0}legend{padding:0;font-weight:600;fon
 <div><label for="frame">Rasio foto</label><select id="frame"><option value="auto">Otomatis</option><option value="p">Portrait</option><option value="l">Landscape</option></select></div>
 <div><label for="sort">Urutan</label><select id="sort"><option value="name">Nama A–Z</option><option value="class">Kelas, lalu nama</option></select></div>
 <div><label for="fit">Isi bingkai</label><select id="fit"><option value="slice">Isi penuh</option><option value="meet">Tampil utuh</option></select></div></div>
+<label class="chk" for="names"><input type="checkbox" id="names">Tampilkan nama di bawah foto</label>
 <ul id="stat" aria-live="polite"></ul>
 <p class="note" id="warn" hidden></p>
 <div class="go"><p id="msg" role="status" hidden></p><progress id="bar" max="1" value="0" hidden></progress><button id="bPdf" disabled>Unduh PDF</button></div>
@@ -95,6 +97,7 @@ let photos=[],busy=false,failed=[],cur=null,undoFn=null,uid=0,timer;
 const coll=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const now=new Date(),p2=n=>String(n).padStart(2,'0');
 $('title').value=mem.get('title')??'Dokumentasi selesai ujian STS ganjil';
+$('names').checked=mem.get('names')!=='0';
 $('date').value=`${now.getFullYear()}-${p2(now.getMonth()+1)}-${p2(now.getDate())}`;
 for(const k of['sort','fit','page','frame']){const v=mem.get(k);if(v&&[...$(k).options].some(o=>o.value===v))$(k).value=v}
 const ready=Promise.all([['Poppins',F600,'600'],['Poppins',F800,'800']].map(([n,d,w])=>{const f=new FontFace(n,`url(data:font/ttf;base64,${d})`,{weight:w});document.fonts.add(f);return f.load()})).catch(()=>{});
@@ -139,7 +142,7 @@ function sheet(pg,n,total){
     if(p.c)g.append(el('rect',{x,y,width:PW,height:PH,fill:p.c[1]}),figure(p.c,x,y));else{
       g.setAttribute('class','ph');g.setAttribute('tabindex',0);g.setAttribute('role','button');g.setAttribute('aria-label','Ubah '+p.name);g.dataset.id=p.id;
       g.append(el('image',{href:p.url,x,y,width:PW,height:PH,preserveAspectRatio:($('fit').value==='slice'&&PW>PH?'xMidYMin ':'xMidYMid ')+$('fit').value}),el('rect',{class:'hit',x,y,width:PW,height:PH,fill:'transparent'}))}
-    const c=wrap(p.name);c.lines.forEach((t,j)=>g.append(txt(x+PW/2,y+PH+18.5+j*16.8,c.s,600,t,'middle')));s.append(g)});
+    if($('names').checked){const c=wrap(p.name);c.lines.forEach((t,j)=>g.append(txt(x+PW/2,y+PH+18.5+j*16.8,c.s,600,t,'middle')))}s.append(g)});
   return s}
 function render(){
   const{pages,groups}=build(),has=photos.length>0;
@@ -189,6 +192,7 @@ function open(id){if(busy)return;cur=photos.find(p=>p.id==id);if(!cur)return;$('
 $('pages').onclick=e=>{const g=e.target.closest('.ph');if(g)open(g.dataset.id)};
 $('pages').onkeydown=e=>{const g=e.target.closest('.ph');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(g.dataset.id)}};
 $('dOk').onclick=()=>$('dlg').close();$('dName').onkeydown=e=>{if(e.key==='Enter')$('dlg').close()};
+$('names').onchange=()=>{mem.set('names',$('names').checked?'1':'0');render()};
 $('dlg').onclose=()=>{if(cur){cur.name=$('dName').value.trim()||cur.name;if($('dPaket').value!==paketOf(cur))cur.paket=$('dPaket').value;cur=null}render()};
 $('dDel').onclick=()=>{const p=cur;photos=photos.filter(x=>x!==p);cur=null;$('dlg').close();toast('Foto dihapus',()=>photos.push(p))};
 $('dRot').onclick=async()=>{const p=cur;$('dRot').disabled=true;try{const b=await bitmap(p.blob),w=b.width,h=b.height,[c,x]=canvas(h,w);x.translate(h,0);x.rotate(Math.PI/2);x.drawImage(b,0,0);p.blob=await toBlob(c);p.wide=h>w;URL.revokeObjectURL(p.url);p.url=URL.createObjectURL(p.blob);if(cur===p)$('dImg').src=p.url;else render()}finally{$('dRot').disabled=false}};
@@ -202,7 +206,7 @@ async function makePdf(){
     for(const[j,p]of pg.items.entries()){const x=X[j%X.length],y=Y[j/X.length|0],b=await bitmap(p.blob),w=b.width,h=b.height,k=Math[meet?'min':'max'](TW/w,TH/h),[c,q]=canvas(TW,TH);
       q.drawImage(b,(TW-w*k)/2,!meet&&PW>PH?0:(TH-h*k)/2,w*k,h*k);b.close?.();
       d.addImage(c.toDataURL('image/jpeg',.85),'JPEG',x,y,PW,PH,'f'+p.id,'FAST');
-      const t=wrap(p.name);t.lines.forEach((l,r)=>put('P6',t.s,l,x+PW/2,y+PH+18.5+r*16.8,{align:'center'}));
+      if($('names').checked){const t=wrap(p.name);t.lines.forEach((l,r)=>put('P6',t.s,l,x+PW/2,y+PH+18.5+r*16.8,{align:'center'}))}
       prog(++n/photos.length);say(`Menyusun foto ${n} dari ${photos.length}`)}}
   return d.output('blob')}
 $('bPdf').onclick=async()=>{
